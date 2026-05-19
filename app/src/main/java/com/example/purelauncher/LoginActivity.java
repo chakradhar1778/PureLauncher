@@ -38,6 +38,9 @@ public class LoginActivity extends AppCompatActivity {
     private FirebaseAuth auth;
     private UserProfileStore profileStore;
 
+    /**
+     * Sets up the login interface and initializes Firebase components.
+     */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -71,6 +74,7 @@ public class LoginActivity extends AppCompatActivity {
         loginButton = findViewById(R.id.btnLogin);
         pbLoading = findViewById(R.id.pbLoading);
 
+        // Customize the UI based on whether the user is coming from the Parent or Child flow.
         SessionPrefs.Role role = SessionPrefs.getRole(this);
         if (role == SessionPrefs.Role.PARENT) {
             subtitleText.setText("Sign in to monitor your child and manage limits.");
@@ -84,6 +88,9 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    /**
+     * Triggers the Firebase authentication process using email and password.
+     */
     private void login() {
         String email = emailField.getText().toString().trim();
         String password = passwordField.getText().toString();
@@ -101,6 +108,7 @@ public class LoginActivity extends AppCompatActivity {
         auth.signInWithEmailAndPassword(email, password)
                 .addOnCompleteListener(task -> {
                     if (task.isSuccessful()) {
+                        // Once authenticated, we must verify the user's role and session validity.
                         resolveRoleAndRoute();
                         return;
                     }
@@ -110,6 +118,10 @@ public class LoginActivity extends AppCompatActivity {
                 });
     }
 
+    /**
+     * Checks Firestore to ensure the user's role matches the local app state 
+     * and that no other device is currently using this account.
+     */
     private void resolveRoleAndRoute() {
         profileStore.getRole(auth.getCurrentUser()).addOnCompleteListener(roleTask -> {
             if (!roleTask.isSuccessful()) {
@@ -135,7 +147,7 @@ public class LoginActivity extends AppCompatActivity {
                 return;
             }
 
-            // Session check for ALL accounts (Parent and Child)
+            // Verify session exclusivity via UserProfileStore.
             String deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
             profileStore.claimSession(auth.getUid(), deviceId).addOnCompleteListener(sessionTask -> {
                 setLoading(false);
@@ -149,6 +161,9 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    /**
+     * Finalizes the login process and directs the user to their respective dashboard or setup.
+     */
     private void proceedToRoute(SessionPrefs.Role serverRole) {
         SessionPrefs.setRole(this, serverRole);
         if (serverRole == SessionPrefs.Role.PARENT) {

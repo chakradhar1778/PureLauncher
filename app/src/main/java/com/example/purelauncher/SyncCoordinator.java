@@ -42,6 +42,10 @@ public class SyncCoordinator {
     public static final String ACTION_SYNC_COMPLETE = "com.example.purelauncher.SYNC_COMPLETE";
     public static final String EXTRA_SYNC_REQUEST_ID = "syncRequestId";
 
+    /**
+     * Orchestrates the data flow from the local SQLite repository to Firebase Firestore.
+     * Uses a WriteBatch to ensure atomicity of the synchronization process.
+     */
     public static void syncToFirestore(Context context, String requestId) {
         Intent startIntent = new Intent(ACTION_SYNC_START);
         startIntent.setPackage(context.getPackageName());
@@ -56,6 +60,7 @@ public class SyncCoordinator {
             
             UserProfileStore profileStore = new UserProfileStore();
             try {
+                // Verify parental link before pulling restricted configurations.
                 String parentUid = Tasks.await(profileStore.getLinkedParentUid(user));
                 boolean isParentManaged = parentUid != null && !parentUid.trim().isEmpty();
                 
@@ -63,7 +68,7 @@ public class SyncCoordinator {
                     applyParentVaultFromFirestore(context, user.getUid());
                 }
             } catch (Exception e) {
-                // Ignore
+                // Ignore errors to allow telemetry upload even if config fetch fails.
             }
 
             TelemetryRepository repo = new TelemetryRepository();
@@ -76,10 +81,12 @@ public class SyncCoordinator {
             String uid = user.getUid();
             WriteBatch batch = db.batch();
 
+            // Sync high-level metrics like total screen time and unlock counts.
             DocumentReference metricsRef = db.collection("child_metrics").document(uid);
             Map<String, Object> metrics = buildMetricsMap(local);
             batch.set(metricsRef, metrics, SetOptions.merge());
 
+            // Update the inventory of apps available on the child's device.
             for (AppSearchActivity.AppEntry app : apps) {
                 if (app == null || app.packageName == null) {
                     continue;
@@ -94,6 +101,7 @@ public class SyncCoordinator {
                 batch.set(appRef, data, SetOptions.merge());
             }
 
+            // Upload detailed vault configurations (friction and limits) for each app.
             PackageManager pm = context.getPackageManager();
             for (String pkg : vaulted) {
                 if (pkg == null || pkg.trim().isEmpty()) {
@@ -111,6 +119,7 @@ public class SyncCoordinator {
                 batch.set(vaultRef, data, SetOptions.merge());
             }
 
+            // Push usage data for the last 7 days to enable dashboard analytics.
             LocalDate today = LocalDate.now();
             for (int i = 0; i < 7; i++) {
                 LocalDate date = today.minusDays(6 - i);
@@ -138,6 +147,7 @@ public class SyncCoordinator {
                 batch.set(usageRef, usageData, SetOptions.merge());
             }
 
+            // Mark the synchronization request as completed in the global request log.
             DocumentReference requestRef = db.collection("sync_requests").document(uid);
             Map<String, Object> ack = new HashMap<>();
             ack.put("lastSyncedAt", FieldValue.serverTimestamp());
@@ -151,6 +161,9 @@ public class SyncCoordinator {
         }).start();
     }
 
+    /**
+     * Pulls the latest parental configurations from Firestore and updates local SharedPreferences.
+     */
     private static void applyParentVaultFromFirestore(Context context, String uid) {
         try {
             QuerySnapshot vaultSnap = Tasks.await(FirebaseFirestore.getInstance()

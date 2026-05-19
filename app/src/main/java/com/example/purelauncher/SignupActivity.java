@@ -1,4 +1,3 @@
-
 package com.example.purelauncher;
 
 import android.content.Intent;
@@ -49,6 +48,9 @@ public class SignupActivity extends AppCompatActivity {
     private FirebaseAuth auth;
     private UserProfileStore profileStore;
 
+    /**
+     * Initializes the activity, sets up the UI components, and attaches listeners for validation.
+     */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -88,6 +90,7 @@ public class SignupActivity extends AppCompatActivity {
         signupButton = findViewById(R.id.btnSignup);
         pbLoading = findViewById(R.id.pbLoading);
 
+        // Adjust subtitle based on the role selected during onboarding.
         SessionPrefs.Role role = SessionPrefs.getRole(this);
         if (role == SessionPrefs.Role.PARENT) {
             subtitleText.setText("Create your parent account to monitor and guide your child.");
@@ -95,6 +98,7 @@ public class SignupActivity extends AppCompatActivity {
             subtitleText.setText("Create your child account for intentional device use.");
         }
 
+        // Real-time password strength validation.
         passwordField.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -118,6 +122,9 @@ public class SignupActivity extends AppCompatActivity {
         updatePasswordState();
     }
 
+    /**
+     * Validates user input and attempts to create a new account via Firebase Auth.
+     */
     private void signup() {
         String normalizedName = NameValidator.normalize(nameField.getText().toString());
         String email = emailField.getText().toString().trim();
@@ -158,6 +165,9 @@ public class SignupActivity extends AppCompatActivity {
                 });
     }
 
+    /**
+     * Updates the Firebase user profile with the display name and initializes the Firestore user document.
+     */
     private void updateUserProfileAndContinue(String displayName) {
         FirebaseUser currentUser = auth.getCurrentUser();
         if (currentUser == null) {
@@ -184,6 +194,7 @@ public class SignupActivity extends AppCompatActivity {
                 return;
             }
 
+            // Persistence of the user profile in Firestore for role-based access control.
             profileStore.createProfile(currentUser, displayName, role).addOnCompleteListener(storeTask -> {
                 if (!storeTask.isSuccessful()) {
                     setLoading(false);
@@ -191,7 +202,7 @@ public class SignupActivity extends AppCompatActivity {
                     return;
                 }
 
-                // Initialize session for Child or Parent
+                // Registers the device ID to prevent multiple simultaneous active sessions on different devices.
                 String deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
                 profileStore.claimSession(currentUser.getUid(), deviceId).addOnCompleteListener(sessionTask -> {
                     setLoading(false);
@@ -201,6 +212,9 @@ public class SignupActivity extends AppCompatActivity {
         });
     }
 
+    /**
+     * Navigates the user to the appropriate activity based on their role after successful registration.
+     */
     private void proceedToRoute(SessionPrefs.Role role) {
         if (role == SessionPrefs.Role.PARENT) {
             Intent intent = new Intent(this, ParentLinkChildActivity.class);
@@ -216,6 +230,9 @@ public class SignupActivity extends AppCompatActivity {
         finish();
     }
 
+    /**
+     * Updates the UI to show or hide the loading state during network operations.
+     */
     private void setLoading(boolean loading) {
         signupButton.setEnabled(!loading);
         signupButton.setText(loading ? "" : "Create Account");
@@ -224,11 +241,17 @@ public class SignupActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Displays a descriptive error message to the user.
+     */
     private void showError(String message) {
         errorText.setVisibility(View.VISIBLE);
         errorText.setText(message);
     }
 
+    /**
+     * Re-evaluates the password strength and updates the visual indicators.
+     */
     private void updatePasswordState() {
         PasswordValidator.Result result = PasswordValidator.validate(passwordField.getText().toString());
         setRequirementState(reqLen, result.hasMinLength);
@@ -237,11 +260,17 @@ public class SignupActivity extends AppCompatActivity {
         setRequirementState(reqSymbol, result.hasSymbol);
     }
 
+    /**
+     * Updates the text and color of a password requirement indicator based on whether it is met.
+     */
     private void setRequirementState(TextView view, boolean met) {
         view.setText((met ? "PASS " : "PENDING ") + view.getText().toString().replace("PASS ", "").replace("PENDING ", ""));
         view.setTextColor(getColor(met ? R.color.color_success : R.color.text_secondary));
     }
 
+    /**
+     * Maps Firebase Auth exceptions to user-friendly error strings.
+     */
     private String mapFirebaseError(Exception exception) {
         if (exception instanceof FirebaseAuthUserCollisionException) {
             return "An account with this email already exists.";

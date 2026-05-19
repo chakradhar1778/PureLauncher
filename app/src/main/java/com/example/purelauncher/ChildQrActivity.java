@@ -27,6 +27,10 @@ import java.util.UUID;
  */
 public class ChildQrActivity extends AppCompatActivity {
 
+    /**
+     * Initializes the QR pairing screen. Checks for connectivity and starts the 
+     * token registration process if the device is online.
+     */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -48,6 +52,7 @@ public class ChildQrActivity extends AppCompatActivity {
             }
             qrPreview.setImageDrawable(null);
         } else {
+            // Generate a secure, one-time token for account pairing.
             FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
             String uid = user == null ? "child" : user.getUid();
             String dynamicToken = UUID.randomUUID().toString();
@@ -57,6 +62,7 @@ public class ChildQrActivity extends AppCompatActivity {
             payload.put("token", dynamicToken);
             payload.put("updatedAt", FieldValue.serverTimestamp());
 
+            // Persist the token in Firestore so the parent app can verify it upon scanning.
             FirebaseFirestore.getInstance()
                     .collection("child_link_tokens")
                     .document(uid)
@@ -65,7 +71,9 @@ public class ChildQrActivity extends AppCompatActivity {
                         String pairingPayload = QrCodeUtils.buildPairingPayload(uid, dynamicToken);
                         if (statusView != null) {
                             statusView.setText("Ready to scan");
-                        } // Exception Handling With Firestore
+                        } 
+                        
+                        // Generate the visual QR representation of the payload.
                         try {
                             qrPreview.setImageBitmap(QrCodeUtils.generateQrBitmap(pairingPayload, 600));
                         } catch (WriterException e) {

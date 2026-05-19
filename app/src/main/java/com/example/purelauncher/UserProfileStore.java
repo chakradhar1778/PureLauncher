@@ -41,6 +41,10 @@ final class UserProfileStore {
         firestore = FirebaseFirestore.getInstance();
     }
 
+    /**
+     * Creates a new user profile document in Firestore after successful authentication.
+     * Sets initial timestamps and role-based permissions.
+     */
     Task<Void> createProfile(FirebaseUser user, String displayName, SessionPrefs.Role role) {
         if (user == null || role == null) {
             return Tasks.forException(new IllegalStateException("Missing user or role for profile creation."));
@@ -55,6 +59,9 @@ final class UserProfileStore {
                 .addOnSuccessListener(aVoid -> Log.d(TAG, "Profile successfully created in Firestore"));
     }
 
+    /**
+     * Retrieves the role assigned to the user from their Firestore profile.
+     */
     Task<SessionPrefs.Role> getRole(FirebaseUser user) {
         if (user == null) {
             return Tasks.forResult(null);
@@ -67,8 +74,8 @@ final class UserProfileStore {
     }
 
     /**
-     * Checks if there's an active session on another device and claims it if not.
-     * Blocks login if a device is already registered as active and it's not this one.
+     * Implements a single-session policy by recording the unique device ID in Firestore.
+     * This prevents the same account from being active on multiple devices simultaneously.
      */
     Task<Boolean> claimSession(String uid, String deviceId) {
         DocumentReference ref = firestore.collection(COLLECTION_USERS).document(uid);
@@ -90,7 +97,7 @@ final class UserProfileStore {
     }
 
     /**
-     * Clears the active session so the account can be used on another device.
+     * Releases the session lock in Firestore, allowing the account to log in from a different device.
      */
     Task<Void> clearSession(String uid) {
         if (uid == null) return Tasks.forResult(null);
@@ -98,6 +105,10 @@ final class UserProfileStore {
                 .update(KEY_ACTIVE_DEVICE_ID, FieldValue.delete());
     }
 
+    /**
+     * Establishes a bidirectional link between a parent and child account using a Firestore transaction.
+     * Ensures that a child cannot be linked to multiple parents.
+     */
     Task<Void> setLinkedChildUid(FirebaseUser parentUser, String childUid) {
         if (parentUser == null || childUid == null || childUid.trim().isEmpty()) {
             return Tasks.forException(new IllegalStateException("Missing parent user or child uid."));
@@ -148,6 +159,9 @@ final class UserProfileStore {
         return linkTask;
     }
 
+    /**
+     * Removes the parental link from both user profiles in Firestore.
+     */
     Task<Void> unlinkLinkedChild(FirebaseUser parentUser) {
         if (parentUser == null) {
             return Tasks.forException(new IllegalStateException("Missing parent user."));
@@ -188,6 +202,9 @@ final class UserProfileStore {
                 .continueWith(task -> parseLinkedChild(task.getResult()));
     }
 
+    /**
+     * Fetches the UID of the parent linked to this child account.
+     */
     Task<String> getLinkedParentUid(FirebaseUser user) {
         if (user == null) {
             return Tasks.forResult(null);

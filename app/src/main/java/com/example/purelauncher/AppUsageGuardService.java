@@ -41,6 +41,10 @@ public class AppUsageGuardService extends Service {
     private long scheduledLimitAt = 0L;
     private ListenerRegistration syncRequestListener;
     
+    /**
+     * Receiver for screen off events to reset friction state,
+     * ensuring that re-entering an app after locking the device requires passing the gate again.
+     */
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -51,6 +55,9 @@ public class AppUsageGuardService extends Service {
         }
     };
 
+    /**
+     * Background task that periodically checks the foreground application to enforce restrictions.
+     */
     private final Runnable monitorRunnable = new Runnable() {
         @Override
         public void run() {
@@ -67,6 +74,10 @@ public class AppUsageGuardService extends Service {
         startSyncRequestListener();
     }
 
+    /**
+     * Attaches a real-time listener to the child's sync_requests document in Firestore.
+     * This allows the parent to trigger a data refresh on the child's device remotely.
+     */
     private void startSyncRequestListener() {
         if (syncRequestListener != null) {
             return;
@@ -97,6 +108,7 @@ public class AppUsageGuardService extends Service {
                     if (requestId.equals(SyncCoordinator.getLastSyncRequestId(this))) {
                         return;
                     }
+                    // Trigger the synchronization process defined in SyncCoordinator.
                     SyncCoordinator.syncToFirestore(this, requestId);
                 });
     }
@@ -123,6 +135,10 @@ public class AppUsageGuardService extends Service {
         return START_STICKY;
     }
 
+    /**
+     * Logic for monitoring the top-most application and determining if it should be blocked.
+     * Handles app switching and friction gate triggers.
+     */
     private void checkCurrentAppUsage() {
         String topPackage = getTopPackageName();
         if (topPackage == null) return;
@@ -167,6 +183,9 @@ public class AppUsageGuardService extends Service {
         }
     }
 
+    /**
+     * Redirects the user to the LimitReachedActivity when an app's daily quota is exhausted.
+     */
     private void blockApp(String packageName) {
         if (packageName.equals(currentBlockPackage)) {
             return;
@@ -179,6 +198,9 @@ public class AppUsageGuardService extends Service {
         startActivity(intent);
     }
 
+    /**
+     * Redirects the user to the DialogFrictionGateActivity for vaulted apps.
+     */
     private void showFrictionGate(String packageName) {
         Intent intent = new Intent(this, DialogFrictionGateActivity.class);
         // FLAG_ACTIVITY_REORDER_TO_FRONT helps if it's already in the back stack
@@ -188,6 +210,9 @@ public class AppUsageGuardService extends Service {
         startActivity(intent);
     }
 
+    /**
+     * Schedules a check to block the app once the remaining daily limit has passed.
+     */
     private void scheduleLimitBlockIfNeeded(String packageName) {
         int limitMinutes = VaultPrefs.getAppLimitMinutes(this, packageName);
         if (limitMinutes <= 0) return;
@@ -217,6 +242,9 @@ public class AppUsageGuardService extends Service {
         }, Math.min(remainingMs, 60_000L));
     }
 
+    /**
+     * Uses UsageStatsManager to accurately identify the currently focused application package.
+     */
     private String getTopPackageName() {
         UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
         if (usm == null) return activePackage;
@@ -262,6 +290,9 @@ public class AppUsageGuardService extends Service {
         return null;
     }
 
+    /**
+     * Calculates the cumulative usage time for an app today, including the current active session.
+     */
     private long getLiveUsageMs(String packageName) {
         TelemetryRepository repo = new TelemetryRepository();
         long usageMs = repo.getAppUsageMsForDate(this, LocalDate.now(), packageName);
