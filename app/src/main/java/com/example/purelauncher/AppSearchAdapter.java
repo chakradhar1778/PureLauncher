@@ -20,7 +20,7 @@ import java.util.List;
 
 class AppSearchAdapter extends RecyclerView.Adapter<AppSearchAdapter.AppViewHolder> {
 
-    /** Called when the user clicks an app row. */
+    /** Called when the user clicks an app row in the search in the app  */
     interface OnAppClickListener {
         void onAppClick(AppSearchActivity.AppEntry app);
     }
